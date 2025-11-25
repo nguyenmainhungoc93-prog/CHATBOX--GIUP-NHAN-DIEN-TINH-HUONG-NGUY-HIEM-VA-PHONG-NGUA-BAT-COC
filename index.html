@@ -1,0 +1,151 @@
+
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Chatbot SMART V2 — Offline</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,Arial,Helvetica,sans-serif;background:#f2f4f7;margin:0;padding:24px;display:flex;justify-content:center}
+.container{display:flex;gap:20px;max-width:1200px;width:100%}
+.card{background:white;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,0.06);padding:12px}
+.chatbox{flex:0 0 460px;display:flex;flex-direction:column}
+.header{background:linear-gradient(90deg,#2b88d8,#4aa3f0);color:white;padding:10px;border-radius:8px;font-weight:700;text-align:center;margin-bottom:8px}
+#chat{flex:1;border-radius:8px;padding:10px;overflow:auto;background:linear-gradient(#f9fbff,#f3f6fb);border:1px solid #e6eefb;height:540px}
+.msg{margin:8px 0;padding:10px;border-radius:8px;max-width:86%;line-height:1.35}
+.bot{background:white;border:1px solid #e6eefb;color:#0b1726}
+.user{background:#e7f7e7;border:1px solid #d1f0d6;margin-left:auto;color:#0b1726}
+.note{background:#fff4cc;border-left:4px solid #ffd24d;padding:8px;border-radius:6px;margin:8px 0}
+.keyword{background:#fff59d;padding:2px 6px;border-radius:4px;font-weight:700;color:#6b4a00}
+.input-area{margin-top:8px;display:flex;gap:8px}
+input[type=text]{flex:1;padding:8px;border-radius:6px;border:1px solid #cfd8e3}
+button{padding:8px 12px;border:none;border-radius:6px;background:#2b88d8;color:white;cursor:pointer}
+.small{color:#6b7280;font-size:13px}
+.footer-btn{margin-top:8px;background:#0a74c6}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="chatbox card" aria-label="Chatbox">
+    <div class="header">Chatbot SMART V2 — Nhận Diện Nguy Hiểm Online (Offline)</div>
+    <div id="chat" role="log" aria-live="polite"></div>
+
+    <div class="input-area">
+      <input id="input" type="text" placeholder="Mô tả tình huống...">
+      <button id="sendBtn">Gửi</button>
+    </div>
+
+    <button class="footer-btn" id="challengeBtn">⚡ Tạo Tình Huống Thử Thách</button>
+    <div class="small" style="margin-top:8px">Hệ thống nhận diện: DỤ DỖ, LỪA ĐẢO, BẮT CÓC ONLINE — Offline</div>
+  </div>
+
+  <div class="stats card" aria-label="Thống kê">
+    <h3>Thống Kê & Điều Khiển</h3>
+    <div id="stats" class="small">Đang tải dữ liệu...</div>
+    <hr>
+    <div class="small" id="recent">Recent detections: (chưa có)</div>
+    <hr>
+    <div class="small">Ảnh tham chiếu:</div>
+    <img src="5b3c2f18-656c-4986-bc27-20ef29b14a91.jpg" alt="reference" style="width:100%;border-radius:6px;margin-top:8px;border:1px solid #eee">
+    <hr>
+    <div class="small">Import/Export dữ liệu có sẵn ở dưới cùng.</div>
+  </div>
+</div>
+
+<script src="smart-engine.js"></script>
+<script>
+var DB = null;
+var KEYMAP = null;
+
+// load db via fetch (offline file)
+fetch('smart-database.json').then(r=>r.json()).then(db=>{
+  DB = db;
+  KEYMAP = buildKeywordMap(DB);
+  document.getElementById('stats').innerHTML = 'Đã tải ' + DB.length + ' mục. Hệ thống sẵn sàng.';
+}).catch(err=>{
+  document.getElementById('stats').innerHTML = 'Lỗi tải dữ liệu. Hãy kiểm tra file smart-database.json.';
+});
+
+function appendUser(txt){
+  var c = document.getElementById('chat');
+  var d = document.createElement('div');
+  d.className='msg user'; d.textContent=txt; c.appendChild(d); c.scrollTop=c.scrollHeight;
+}
+
+function appendBotHTML(html){
+  var c = document.getElementById('chat');
+  var d = document.createElement('div');
+  d.className='msg bot'; d.innerHTML=html; c.appendChild(d); c.scrollTop=c.scrollHeight;
+}
+
+function buildResponse(text){
+  if(!DB || !KEYMAP) return {html:'Hệ thống chưa sẵn sàng.', meta:{found:[],level:0}};
+  var res = detectSmart(text, DB, KEYMAP);
+  var advice = 'Không rõ tình huống, mô tả thêm để hệ thống phân tích.';
+  if(res.matched) advice = res.matched.resp;
+  var keywordsDisplay = res.found.length ? res.found.map(k=>'<span class="keyword">'+k+'</span>').join(' ') : 'Không phát hiện từ khóa nguy hiểm.';
+  var dangerDisplay = res.level ? res.level + '/10' : '0/10';
+  var example = res.matched ? res.matched.example : '';
+  var html = "";
+  html += '<div style="font-weight:700;margin-bottom:6px;">'+advice.split('<br')[0]+'</div>';
+  html += '<div class="note">👉 <b>Từ khóa nguy hiểm phát hiện:</b> '+keywordsDisplay+'<br>🔎 <b>Mức độ nguy hiểm:</b> '+dangerDisplay+'</div>';
+  html += '<div style="margin-top:6px;color:#374151"><b>Ví dụ hệ thống phát hiện:</b> '+example+'</div>';
+  html += '<div style="margin-top:6px;color:#374151"><b>Lời khuyên:</b> '+advice+'</div>';
+  return {html: html, meta: res};
+}
+
+document.getElementById('sendBtn').addEventListener('click', function(){
+  var txt = document.getElementById('input').value.trim();
+  if(!txt) return;
+  appendUser(txt);
+  var resp = buildResponse(txt);
+  appendBotHTML(resp.html);
+  var recent = document.getElementById('recent');
+  if(resp.meta.found.length) {
+    recent.innerHTML = 'Recent detections: <div><strong>'+resp.meta.found.join(', ')+'</strong> — '+resp.meta.level+'/10</div>' + recent.innerHTML;
+  } else {
+    recent.innerHTML = 'Recent detections: (không có)';
+  }
+  document.getElementById('input').value='';
+});
+
+document.getElementById('input').addEventListener('keydown', function(e){ if(e.key==='Enter') document.getElementById('sendBtn').click(); });
+
+document.getElementById('challengeBtn').addEventListener('click', function(){
+  if(!DB) return;
+  var idx = Math.floor(Math.random()*DB.length);
+  var sc = DB[idx];
+  appendBotHTML('<div style="font-weight:700">Tình huống thử thách: '+sc.title+'</div><div style="margin-top:6px">'+sc.example+'</div><div style="margin-top:6px">'+sc.resp+'</div>');
+});
+
+// export/import functions (teacher)
+function exportJSON() {
+  var a = document.createElement('a');
+  var data = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(DB));
+  a.setAttribute('href', data);
+  a.setAttribute('download', 'smart-database.json');
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function importJSON(file) {
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      var arr = JSON.parse(e.target.result);
+      if(Array.isArray(arr)) { DB = arr; KEYMAP = buildKeywordMap(DB); document.getElementById('stats').innerHTML = 'Đã import ' + DB.length + ' mục.'; appendBotHTML('Đã import dữ liệu thành công.'); } else { alert('File không đúng định dạng.'); }
+    } catch(err) { alert('File không hợp lệ.'); }
+  };
+  reader.readAsText(file);
+}
+
+</script>
+
+<div style="position:fixed;bottom:12px;left:12px">
+  <input type="file" id="importFile" onchange="importJSON(this.files[0])">
+  <button onclick="exportJSON()">Export JSON</button>
+</div>
+
+</body>
+</html>
